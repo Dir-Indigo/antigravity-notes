@@ -2,6 +2,22 @@ import { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 import { Plus, Trash2, StickyNote, RefreshCw, Loader2, Feather, LogOut, Edit3, X, User } from 'lucide-react';
 
+const CATEGORIES = [
+  { id: 'General', label: 'General', color: 'indigo' },
+  { id: 'Trabajo', label: 'Trabajo', color: 'blue' },
+  { id: 'Personal', label: 'Personal', color: 'emerald' },
+  { id: 'Urgente', label: 'Urgente/Importante', color: 'rose' },
+  { id: 'Ideas', label: 'Ideas', color: 'orange' },
+];
+
+const COLORS = {
+  indigo: { bg: 'bg-indigo-500/5', border: 'border-indigo-500/20', text: 'text-indigo-400', badge: 'bg-indigo-500/10 text-indigo-300 hover:border-indigo-500/30', btnActive: 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300', focusRing: 'focus:ring-indigo-500/50' },
+  blue: { bg: 'bg-blue-500/5', border: 'border-blue-500/20', text: 'text-blue-400', badge: 'bg-blue-500/10 text-blue-300 hover:border-blue-500/30', btnActive: 'border-blue-500/50 bg-blue-500/20 text-blue-300', focusRing: 'focus:ring-blue-500/50' },
+  emerald: { bg: 'bg-emerald-500/5', border: 'border-emerald-500/20', text: 'text-emerald-400', badge: 'bg-emerald-500/10 text-emerald-300 hover:border-emerald-500/30', btnActive: 'border-emerald-500/50 bg-emerald-500/20 text-emerald-300', focusRing: 'focus:ring-emerald-500/50' },
+  rose: { bg: 'bg-rose-500/5', border: 'border-rose-500/20', text: 'text-rose-400', badge: 'bg-rose-500/10 text-rose-300 hover:border-rose-500/30', btnActive: 'border-rose-500/50 bg-rose-500/20 text-rose-300', focusRing: 'focus:ring-rose-500/50' },
+  orange: { bg: 'bg-orange-500/5', border: 'border-orange-500/20', text: 'text-orange-400', badge: 'bg-orange-500/10 text-orange-300 hover:border-orange-500/30', btnActive: 'border-orange-500/50 bg-orange-500/20 text-orange-300', focusRing: 'focus:ring-orange-500/50' }
+};
+
 function App() {
   const [session, setSession] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
@@ -14,14 +30,16 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState(CATEGORIES[0]);
   const [saving, setSaving] = useState(false);
 
   // Estados Edicion
   const [editingNote, setEditingNote] = useState(null);
   const [editTitle, setEditTitle] = useState('');
   const [editContent, setEditContent] = useState('');
+  const [editCategory, setEditCategory] = useState(CATEGORIES[0]);
 
-  // 1. Detectar Sesion al iniciar y si cambia el auth state
+  // Detectar Sesion al iniciar y si cambia el auth state
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
@@ -38,7 +56,7 @@ function App() {
     return () => subscription.unsubscribe();
   }, []);
 
-  // --------------- Lógica de Autenticación -----------------
+  // Lógica de Autenticación
   const handleAuth = async (e) => {
     e.preventDefault();
     setAuthLoading(true);
@@ -56,7 +74,6 @@ function App() {
           password: authPassword,
         });
         if (error) alert(error.message);
-        else alert('Registro exitoso. (Si confirmacion por email esta activa, revisa tu correo, si no, ya deberias poder iniciar sesion).');
       }
     } catch (error) {
       console.error(error);
@@ -66,11 +83,10 @@ function App() {
   };
 
   const handleSignOut = async () => {
-    const { error } = await supabase.auth.signOut();
-    if (error) console.error(error);
+    await supabase.auth.signOut();
   };
 
-  // --------------- Lógica de Notas -----------------
+  // Lógica de Notas
   const fetchNotes = async () => {
     setLoading(true);
     const { data, error } = await supabase
@@ -91,13 +107,19 @@ function App() {
     setSaving(true);
     const { data, error } = await supabase
       .from('notas')
-      .insert([{ title, content }])
+      .insert([{ 
+        title, 
+        content, 
+        category: selectedCategory.id, 
+        color: selectedCategory.color 
+      }])
       .select();
 
     if (!error && data) {
       setNotes([data[0], ...notes]);
       setTitle('');
       setContent('');
+      setSelectedCategory(CATEGORIES[0]);
     } else {
       console.error(error);
       alert('Error guardando la nota');
@@ -120,6 +142,9 @@ function App() {
     setEditingNote(note);
     setEditTitle(note.title);
     setEditContent(note.content);
+    // Find matching category object
+    const matchCat = CATEGORIES.find(c => c.id === note.category) || CATEGORIES[0];
+    setEditCategory(matchCat);
   };
 
   const handleUpdateNote = async (e) => {
@@ -128,7 +153,12 @@ function App() {
     
     const { data, error } = await supabase
       .from('notas')
-      .update({ title: editTitle, content: editContent })
+      .update({ 
+        title: editTitle, 
+        content: editContent,
+        category: editCategory.id,
+        color: editCategory.color
+      })
       .eq('id', editingNote.id)
       .select();
 
@@ -146,12 +176,11 @@ function App() {
     return new Date(dateString).toLocaleDateString('es-ES', options);
   };
 
-  // --------------- Vistas Alternativas -----------------
   if (loadingAuth) {
     return <div className="min-h-screen flex items-center justify-center text-indigo-400"><Loader2 size={40} className="animate-spin" /></div>;
   }
 
-  // --- VISTA NO AUTENTICADO (Login/Registro) ---
+  // --- VISTA NO AUTENTICADO ---
   if (!session) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
@@ -224,7 +253,7 @@ function App() {
           </div>
         </div>
         <div className="flex items-center gap-4">
-          <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-black/40 border border-white/10 rounded-full text-sm text-gray-400">
+          <div className="hidden md:flex items-center gap-2 px-4 py-2 glass-panel border-white/10 rounded-full text-sm text-gray-400">
             <User size={14} className="text-purple-400" />
             {session.user.email}
           </div>
@@ -240,13 +269,13 @@ function App() {
       {/* Main Panel */}
       <main className="grid grid-cols-1 lg:grid-cols-12 gap-8 relative z-0">
         
-        {/* Panel Izquierdo: Formuladios (Nueva nota) */}
+        {/* Panel Formulario */}
         <section className="lg:col-span-4 h-max lg:sticky lg:top-8">
-          <div className="glass-panel p-6 rounded-3xl relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
+          <div className="glass-panel p-6 rounded-3xl relative overflow-hidden transition-colors duration-500" style={{ boxShadow: `0 0 40px -10px var(--color-alpha)` }}>
+            <div className={`absolute top-0 right-0 w-32 h-32 ${COLORS[selectedCategory.color]?.bg.replace('bg-','').replace('/5','/20')} rounded-full blur-3xl pointer-events-none transition-colors duration-500`}></div>
             
             <h2 className="text-xl font-semibold mb-6 flex items-center gap-2 text-gray-200">
-              <Plus size={20} className="text-indigo-400" /> Nueva Nota
+              <Plus size={20} className={COLORS[selectedCategory.color]?.text} /> Nueva Nota
             </h2>
             
             <form onSubmit={handleAddNote} className="flex flex-col gap-4 relative z-10">
@@ -255,16 +284,37 @@ function App() {
                 placeholder="Título de la nota..."
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="bg-black/30 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                className={`bg-black/30 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 ${COLORS[selectedCategory.color]?.focusRing} transition-colors`}
               />
               <textarea
                 placeholder="Escribe el contenido aquí..."
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                rows={5}
-                className="bg-black/30 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500/50 resize-none"
+                rows={4}
+                className={`bg-black/30 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 ${COLORS[selectedCategory.color]?.focusRing} resize-none transition-colors`}
               ></textarea>
               
+              {/* Category selector */}
+              <div className="mt-1 mb-2">
+                <p className="text-sm text-gray-400 mb-2 font-medium">Categoría & Color</p>
+                <div className="flex flex-wrap gap-2">
+                  {CATEGORIES.map(cat => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat)}
+                      className={`text-xs px-3 py-1.5 rounded-full border transition-all ${
+                        selectedCategory.id === cat.id 
+                          ? COLORS[cat.color]?.btnActive 
+                          : 'border-white/10 text-gray-400 hover:border-white/20 hover:bg-white/5'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <button 
                 type="submit" 
                 disabled={saving || (!title.trim() && !content.trim())}
@@ -277,7 +327,7 @@ function App() {
           </div>
         </section>
 
-        {/* Panel Derecho: Notas creadas */}
+        {/* Panel Notas */}
         <section className="lg:col-span-8">
           {loading && notes.length === 0 ? (
             <div className="flex justify-center py-20 text-indigo-400"><Loader2 size={40} className="animate-spin" /></div>
@@ -289,27 +339,39 @@ function App() {
             </div>
           ) : (
             <div className="columns-1 md:columns-2 gap-6 space-y-6">
-              {notes.map(note => (
-                <div key={note.id} className="glass-card p-6 rounded-2xl group break-inside-avoid relative">
+              {notes.map(note => {
+                const colorObj = COLORS[note.color || 'indigo'];
+                
+                return (
+                <div key={note.id} className={`glass-card p-6 rounded-2xl group break-inside-avoid relative transition-colors ${colorObj?.border} ${colorObj?.bg}`}>
                   
-                  {/* Actions (Delete, Edit) visibles al top-right hover */}
-                  <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button onClick={() => startEditing(note)} className="p-2 bg-white/10 hover:bg-white/20 text-gray-300 rounded-lg backdrop-blur-md transition-colors" title="Editar">
+                  {/* Actions */}
+                  <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                    <button onClick={() => startEditing(note)} className="p-2 bg-black/40 hover:bg-black/60 text-gray-300 border border-white/10 rounded-lg backdrop-blur-md transition-colors" title="Editar">
                       <Edit3 size={16} />
                     </button>
-                    <button onClick={() => handleDeleteNote(note.id)} className="p-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg backdrop-blur-md transition-colors" title="Eliminar">
+                    <button onClick={() => handleDeleteNote(note.id)} className="p-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded-lg backdrop-blur-md transition-colors" title="Eliminar">
                       <Trash2 size={16} />
                     </button>
                   </div>
                   
+                  {/* Category Badge */}
+                  {note.category && (
+                    <div className="mb-3">
+                      <span className={`inline-block text-xs px-2.5 py-1 rounded-full border border-transparent transition-colors ${colorObj?.badge}`}>
+                        {note.category}
+                      </span>
+                    </div>
+                  )}
+
                   {note.title && <h3 className="text-xl font-bold mb-3 pr-16 text-gray-100">{note.title}</h3>}
                   {note.content && <p className="text-gray-300 leading-relaxed whitespace-pre-wrap">{note.content}</p>}
                   
-                  <div className="mt-5 pt-4 border-t border-white/5 text-xs text-indigo-300/50 flex justify-between items-center">
+                  <div className={`mt-5 pt-4 border-t border-white/5 text-xs flex justify-between items-center ${colorObj?.text} opacity-50`}>
                     <span>{formatDate(note.created_at)}</span>
                   </div>
                 </div>
-              ))}
+              )})}
             </div>
           )}
         </section>
@@ -320,10 +382,10 @@ function App() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setEditingNote(null)}></div>
           
-          <div className="glass-panel p-6 rounded-3xl w-full max-w-lg relative z-10 animate-in fade-in zoom-in duration-200">
+          <div className="glass-panel p-6 rounded-3xl w-full max-w-lg relative z-10 animate-in fade-in zoom-in duration-200" style={{ border: `1px solid var(--color-${editCategory.color}-500)` }}>
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-semibold text-gray-100 flex items-center gap-2">
-                <Edit3 size={20} className="text-purple-400" /> Editando Nota
+                <Edit3 size={20} className={COLORS[editCategory.color]?.text} /> Editando Nota
               </h2>
               <button onClick={() => setEditingNote(null)} className="p-2 hover:bg-white/10 rounded-full text-gray-400 hover:text-white transition-colors">
                 <X size={20} />
@@ -336,20 +398,41 @@ function App() {
                 placeholder="Título..."
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                className="bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-purple-500/50"
+                className={`bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 ${COLORS[editCategory.color]?.focusRing} transition-colors`}
               />
               <textarea
                 placeholder="Contenido..."
                 value={editContent}
                 onChange={(e) => setEditContent(e.target.value)}
-                rows={6}
-                className="bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-purple-500/50 resize-none"
+                rows={5}
+                className={`bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 ${COLORS[editCategory.color]?.focusRing} resize-none transition-colors`}
               ></textarea>
+              
+               <div className="mt-1 mb-2">
+                <p className="text-sm text-gray-400 mb-2 font-medium">Categoría & Color</p>
+                <div className="flex flex-wrap gap-2">
+                  {CATEGORIES.map(cat => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setEditCategory(cat)}
+                      className={`text-xs px-3 py-1.5 rounded-full border transition-all ${
+                        editCategory.id === cat.id 
+                          ? COLORS[cat.color]?.btnActive
+                          : 'border-white/10 text-gray-400 hover:border-white/20 hover:bg-white/5'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="flex justify-end gap-3 mt-2">
                 <button type="button" onClick={() => setEditingNote(null)} className="px-5 py-2.5 rounded-xl hover:bg-white/5 text-gray-400 transition-colors">
                   Cancelar
                 </button>
-                <button type="submit" disabled={saving} className="bg-purple-600 hover:bg-purple-500 text-white font-medium py-2.5 px-6 rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2">
+                <button type="submit" disabled={saving} className={`bg-gradient-to-r from-indigo-600 to-purple-600 hover:opacity-90 text-white font-medium py-2.5 px-6 rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2`}>
                   {saving && <Loader2 size={16} className="animate-spin" />} Guardar Cambios
                 </button>
               </div>
